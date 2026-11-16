@@ -1,0 +1,344 @@
+openapi: 3.0.3
+info:
+  title: PAGE CICAM member registration
+  version: 1.0.0
+  description: |-
+    Documents the existing public route POST /api/cicam/register
+    (createMemberApi). This route does not use JWT authentication.
+
+    The handler stores a PAGE client for subsidiary CICAM, optionally stores
+    beneficiaries, then screens the client in REIS. A CLEAN result marks the
+    PAGE client onboarded and returns the PAGE client id. This route does not
+    call the CICAM core onboarding used by the authenticated single-member flow.
+
+    The server overwrites core_sys_id to "UM", subsidiary to "CICAM", and
+    created_by to "API". coresystem is set from uid, or to an empty string when
+    uid is omitted. l_name is taken from surname when l_name is omitted. When
+    e_mail is present it is copied onto email. gender is title-cased; the value
+    "other" is stored as null.
+
+    Duplicate detection is disabled in the current helper (isExisting always
+    returns no match), so a repeated id_no or kra_pin creates another client.
+
+    product is nullable in the database. A successful REIS call looks up
+    Product where SYSTEM_ID is CICAM and CORE_SYSTEM_ID equals product. If that
+    row is missing, screening throws and the request fails after the client row
+    exists.
+servers:
+  - url: http://localhost:3000
+    description: Local PAGE backend. Replace the host for a deployed environment.
+paths:
+  /api/cicam/register:
+    post:
+      operationId: registerCicamMember
+      summary: Register a CICAM member and screen in REIS
+      description: |-
+        Creates a PAGE client from the JSON body and screens it. Success and
+        hold responses return the new PAGE client id in data. The Response
+        helper sets success to true on every body this route builds, including
+        error bodies. Callers should use HTTP status, httpStatus, and message.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RegisterCicamMemberRequest'
+            examples:
+              singleMember:
+                summary: Single member with one beneficiary
+                value:
+                  f_name: Amina
+                  l_name: Otieno
+                  email: amina.otieno@example.com
+                  gsm_no: "254700000001"
+                  id_no: "12345678"
+                  dob: "1990-04-12"
+                  gender: Female
+                  member_type: Single Member
+                  entity_type: individual
+                  nationality: KE
+                  country_of_residence: KE
+                  channel: API
+                  product: MMF
+                  occupation: "1"
+                  kra_pin: A000000000A
+                  town: Nairobi
+                  post_address: P.O. Box 00000
+                  residential_area: Westlands
+                  uid: partner-member-001
+                  beneficiaries:
+                    - f_name: Brian
+                      l_name: Otieno
+                      surname: Otieno
+                      gender: Male
+                      id_no: "87654321"
+                      dob: "2015-08-01"
+                      gsm_no: "254700000002"
+                      nationality: KE
+                      country_of_residence: KE
+                      relationship: Child
+                      percentage: 100
+                      entity_type: individual
+      responses:
+        '200':
+          description: |-
+            Screening finished without a REIS error message. httpStatus is OK
+            when the client is CLEAN, and ON HOLD when REIS status is PENDING
+            or HOLD. data is the PAGE client id.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ScreeningResponse'
+              examples:
+                clean:
+                  summary: Client is CLEAN
+                  value:
+                    timeStamp: "11/16/2026, 7:36:00 AM"
+                    statusCode: 200
+                    httpStatus: OK
+                    message: Client is CLEAN
+                    data: 1042
+                    success: true
+                onHold:
+                  summary: Client put under review
+                  value:
+                    timeStamp: "11/16/2026, 7:36:00 AM"
+                    statusCode: 200
+                    httpStatus: ON HOLD
+                    message: Client has been put under review
+                    data: 1042
+                    success: true
+        '400':
+          description: |-
+            Sequelize rejected the insert or a related write. message is the
+            database error text. The example shows a missing required column;
+            the exact text varies.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              example:
+                timeStamp: "11/16/2026, 7:36:00 AM"
+                statusCode: 400
+                httpStatus: BAD_REQUEST
+                message: "notNull Violation: Client.f_name cannot be null"
+                success: true
+        '500':
+          description: |-
+            Screening did not return a usable REIS result, or an unexpected
+            error reached the global handler. Two bodies are produced. When
+            REIS returns no result or errorMessage is set, message is
+            "An error occurred while scanning client". When a thrown error has
+            no code, status, or data, the global handler uses the fallback
+            message below. Other thrown errors can change statusCode,
+            httpStatus, and message from error.code, error.status, and
+            error.data.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                scanFailed:
+                  summary: REIS result missing or errorMessage set
+                  value:
+                    timeStamp: "11/16/2026, 7:36:00 AM"
+                    statusCode: 500
+                    httpStatus: INTERNAL_SERVER_ERROR
+                    message: An error occurred while scanning client
+                    success: true
+                unexpected:
+                  summary: Thrown error with no code, status, or data
+                  value:
+                    timeStamp: "11/16/2026, 7:36:00 AM"
+                    statusCode: 500
+                    httpStatus: INTERNAL_SERVER_ERROR
+                    message: Unexpected error occured please, try again later.
+                    success: true
+components:
+  schemas:
+    RegisterCicamMemberRequest:
+      type: object
+      additionalProperties: true
+      required:
+        - f_name
+        - member_type
+        - channel
+        - nationality
+        - country_of_residence
+      description: |-
+        At least one of email or e_mail is required. The clients table also
+        rejects a null email. Unknown properties are persisted when they match
+        client columns, because the handler spreads the body into Client.create.
+      properties:
+        f_name:
+          type: string
+          description: Given name. Required column F_NAME.
+        l_name:
+          type: string
+          description: Last name. Falls back to surname when omitted.
+        surname:
+          type: string
+          description: Alias used to fill l_name. Not a clients column.
+        email:
+          type: string
+          format: email
+        e_mail:
+          type: string
+          format: email
+          description: When present, copied onto email before insert.
+        member_type:
+          type: string
+          enum:
+            - Single Member
+            - Joint Member
+            - Institutional Member
+        channel:
+          type: string
+        nationality:
+          type: string
+          description: Stored as sent and passed to REIS as citizenship.
+        country_of_residence:
+          type: string
+          description: Required column. This route does not copy country into it.
+        entity_type:
+          type: string
+          enum:
+            - individual
+            - entity
+          default: individual
+        gender:
+          type: string
+          description: Stored as Male or Female. "other" is stored as null.
+          enum:
+            - Male
+            - Female
+            - male
+            - female
+            - other
+        id_no:
+          type: string
+        dob:
+          type: string
+          description: Date of birth or incorporation. Passed through to the client row.
+        gsm_no:
+          type: string
+        kra_pin:
+          type: string
+        product:
+          type: string
+          description: CICAM product CORE_SYSTEM_ID used for the REIS product lookup.
+        occupation:
+          type: string
+        uid:
+          type: string
+          description: Stored as coresystem.
+        town:
+          type: string
+        post_address:
+          type: string
+        residential_area:
+          type: string
+        beneficiaries:
+          type: array
+          items:
+            $ref: '#/components/schemas/BeneficiaryInput'
+      anyOf:
+        - required: [email]
+        - required: [e_mail]
+    BeneficiaryInput:
+      type: object
+      required:
+        - f_name
+        - nationality
+        - country_of_residence
+      description: |-
+        Keys are uppercased before insert. CUSTOMERRELATIONNAME is set by the
+        server ("2", or "1" when member_type is exactly "Institional Member").
+      properties:
+        f_name:
+          type: string
+        l_name:
+          type: string
+        surname:
+          type: string
+        othernames:
+          type: string
+        gender:
+          type: string
+        gsm_no:
+          type: string
+        id_no:
+          type: string
+        entity_type:
+          type: string
+          enum:
+            - individual
+            - entity
+        nationality:
+          type: string
+        country_of_residence:
+          type: string
+        relationship:
+          type: string
+          enum:
+            - Guardian
+            - Parent
+            - Sibling
+            - Child
+            - Relative
+            - Spouse
+            - Other
+            - Group Member
+        dob:
+          type: string
+        percentage:
+          type: number
+    ScreeningResponse:
+      type: object
+      required:
+        - timeStamp
+        - statusCode
+        - httpStatus
+        - message
+        - data
+        - success
+      properties:
+        timeStamp:
+          type: string
+          description: Result of Date.toLocaleString() on the server. Shape follows the host locale.
+        statusCode:
+          type: integer
+          example: 200
+        httpStatus:
+          type: string
+          enum:
+            - OK
+            - ON HOLD
+        message:
+          type: string
+        data:
+          type: integer
+          description: PAGE clients.ID.
+        success:
+          type: boolean
+          example: true
+    ErrorResponse:
+      type: object
+      required:
+        - timeStamp
+        - statusCode
+        - httpStatus
+        - message
+        - success
+      properties:
+        timeStamp:
+          type: string
+        statusCode:
+          type: integer
+        httpStatus:
+          type: string
+        message:
+          type: string
+        success:
+          type: boolean
+          description: True for bodies built by the Response helper, including these errors.
