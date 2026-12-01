@@ -1,185 +1,353 @@
-openapi: 3.0.3
-info:
-  title: CICAM API
-  version: 1.0.0
-  description: API for registering CICAM members.
-servers:
-  - url: https://pageuat.cic.co.ke
-    description: UAT
-paths:
-  /api/cicam/register:
-    post:
-      summary: Register CICAM Member
-      description: >
-        Registers a new CICAM member. All top-level fields are required except
-        `beneficiaries`. If `beneficiaries` is included, all its fields become mandatory.
-      operationId: registerCicamMember
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/RegisterRequest'
-            examples:
-              withBeneficiary:
-                summary: Single member with a beneficiary
-                value:
-                  f_name: Keni
-                  l_name: Mariga
-                  dob: "2025-06-03T21:00:00.000Z"
-                  id_no: "234234"
-                  occupation: Turnquest_20061130
-                  product: "001"
-                  channel: CICAM_2
-                  nationality: SS
-                  country_of_residence: SS
-                  entity_type: individual
-                  member_type: Single Member
-                  beneficiaries:
-                    - f_name: Jane
-                      l_name: Doe
-                      entity_type: individual
-                      dob: "2001-06-03T21:00:00.000Z"
-                      id_no: "123456"
-                      country_of_residence: SS
-                      nationality: SS
-                      relationship: Spouse
-      responses:
-        '200':
-          description: Registration processed. Client is either clean or placed on hold for review.
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/RegisterResponse'
-              examples:
-                clean:
-                  summary: Success (200 OK)
-                  value:
-                    timeStamp: "28/07/2025, 09:26:24"
-                    statusCode: 200
-                    httpStatus: OK
-                    message: Client is CLEAN
-                    data: 18008
-                onHold:
-                  summary: Hold (200 ON HOLD)
-                  value:
-                    timeStamp: "28/07/2025, 09:27:20"
-                    statusCode: 200
-                    httpStatus: ON HOLD
-                    message: Client has been put under review
-                    data: 18010
-        '400':
-          description: Validation error
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ValidationError'
-              examples:
-                missingBeneficiaryFields:
-                  value:
-                    timeStamp: "28/07/2025, 09:11:03"
-                    statusCode: 400
-                    httpStatus: BAD_REQUEST
-                    message:
-                      - id_no for beneficiary is required
-                      - relationship for beneficiary is required
-components:
-  schemas:
-    EntityType:
-      type: string
-      enum: [individual, entity]
-    MemberType:
-      type: string
-      enum: [Single Member, Joint Member, Institutional Member]
-    Relationship:
-      type: string
-      enum: [Guardian, Parent, Sibling, Child, Relative, Spouse, Other, Group Member]
-    Occupation:
-      type: string
-      description: Must match a listed occupation ID. Listed - `Turnquest_20061130` = TUTOR.
-      enum: [Turnquest_20061130]
-    Product:
-      type: string
-      description: Must match a listed product ID. Listed - `001` = Balanced Fund.
-      enum: ["001"]
-    Channel:
-      type: string
-      description: Must match a listed channel ID. Listed - `CICAM_2` = CIC DIRECT.
-      enum: [CICAM_2]
-    CountryCode:
-      type: string
-      description: ISO 3166-1 alpha-2 code
-      pattern: '^[A-Z]{2}$'
-      example: SS
-    IdNo:
-      type: string
-      minLength: 6
-      maxLength: 8
-    DateTime:
-      type: string
-      format: date-time
-      description: "ISO 8601 format: YYYY-MM-DDTHH:mm:ss.sssZ"
-      example: "2025-06-03T21:00:00.000Z"
-    Beneficiary:
-      type: object
-      required: [f_name, l_name, entity_type, dob, id_no, country_of_residence, nationality, relationship]
-      properties:
-        f_name: { type: string }
-        l_name: { type: string }
-        entity_type: { $ref: '#/components/schemas/EntityType' }
-        dob: { $ref: '#/components/schemas/DateTime' }
-        id_no: { $ref: '#/components/schemas/IdNo' }
-        country_of_residence: { $ref: '#/components/schemas/CountryCode' }
-        nationality: { $ref: '#/components/schemas/CountryCode' }
-        relationship: { $ref: '#/components/schemas/Relationship' }
-    RegisterRequest:
-      type: object
-      required: [f_name, l_name, dob, id_no, occupation, product, channel, nationality, country_of_residence, entity_type, member_type]
-      properties:
-        f_name: { type: string }
-        l_name: { type: string }
-        dob: { $ref: '#/components/schemas/DateTime' }
-        id_no: { $ref: '#/components/schemas/IdNo' }
-        occupation: { $ref: '#/components/schemas/Occupation' }
-        product: { $ref: '#/components/schemas/Product' }
-        channel: { $ref: '#/components/schemas/Channel' }
-        nationality: { $ref: '#/components/schemas/CountryCode' }
-        country_of_residence: { $ref: '#/components/schemas/CountryCode' }
-        entity_type: { $ref: '#/components/schemas/EntityType' }
-        member_type: { $ref: '#/components/schemas/MemberType' }
-        beneficiaries:
-          type: array
-          description: Optional. If present, all nested fields are required.
-          items:
-            $ref: '#/components/schemas/Beneficiary'
-    RegisterResponse:
-      type: object
-      required: [timeStamp, statusCode, httpStatus, message, data]
-      properties:
-        timeStamp:
-          type: string
-          description: Format DD/MM/YYYY, HH:mm:ss
-          example: "28/07/2025, 09:26:24"
-        statusCode: { type: integer, example: 200 }
-        httpStatus:
-          type: string
-          enum: [OK, ON HOLD]
-        message:
-          type: string
-          example: Client is CLEAN
-        data:
-          type: integer
-          description: Registered client reference
-          example: 18008
-    ValidationError:
-      type: object
-      required: [timeStamp, statusCode, httpStatus, message]
-      properties:
-        timeStamp:
-          type: string
-          example: "28/07/2025, 09:11:03"
-        statusCode: { type: integer, example: 400 }
-        httpStatus: { type: string, example: BAD_REQUEST }
-        message:
-          type: array
-          items: { type: string }
+{
+  "openapi": "3.0.3",
+  "info": {
+    "title": "CICAM API",
+    "version": "1.0.0",
+    "description": "API for registering CICAM members."
+  },
+  "servers": [
+    {
+      "url": "https://pageuat.cic.co.ke",
+      "description": "UAT"
+    }
+  ],
+  "paths": {
+    "/api/cicam/register": {
+      "post": {
+        "summary": "Register CICAM Member",
+        "description": "Registers a new CICAM member. All top-level fields are required except `beneficiaries`. If `beneficiaries` is included, all its fields become mandatory.\n",
+        "operationId": "registerCicamMember",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RegisterRequest"
+              },
+              "examples": {
+                "withBeneficiary": {
+                  "summary": "Single member with a beneficiary",
+                  "value": {
+                    "f_name": "Keni",
+                    "l_name": "Mariga",
+                    "dob": "2025-06-03T21:00:00.000Z",
+                    "id_no": "234234",
+                    "occupation": "Turnquest_20061130",
+                    "product": "001",
+                    "channel": "CICAM_2",
+                    "nationality": "SS",
+                    "country_of_residence": "SS",
+                    "entity_type": "individual",
+                    "member_type": "Single Member",
+                    "beneficiaries": [
+                      {
+                        "f_name": "Jane",
+                        "l_name": "Doe",
+                        "entity_type": "individual",
+                        "dob": "2001-06-03T21:00:00.000Z",
+                        "id_no": "123456",
+                        "country_of_residence": "SS",
+                        "nationality": "SS",
+                        "relationship": "Spouse"
+                      }
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Registration processed. Client is either clean or placed on hold for review.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RegisterResponse"
+                },
+                "examples": {
+                  "clean": {
+                    "summary": "Success (200 OK)",
+                    "value": {
+                      "timeStamp": "28/07/2025, 09:26:24",
+                      "statusCode": 200,
+                      "httpStatus": "OK",
+                      "message": "Client is CLEAN",
+                      "data": 18008
+                    }
+                  },
+                  "onHold": {
+                    "summary": "Hold (200 ON HOLD)",
+                    "value": {
+                      "timeStamp": "28/07/2025, 09:27:20",
+                      "statusCode": 200,
+                      "httpStatus": "ON HOLD",
+                      "message": "Client has been put under review",
+                      "data": 18010
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationError"
+                },
+                "examples": {
+                  "missingBeneficiaryFields": {
+                    "value": {
+                      "timeStamp": "28/07/2025, 09:11:03",
+                      "statusCode": 400,
+                      "httpStatus": "BAD_REQUEST",
+                      "message": [
+                        "id_no for beneficiary is required",
+                        "relationship for beneficiary is required"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "EntityType": {
+        "type": "string",
+        "enum": [
+          "individual",
+          "entity"
+        ]
+      },
+      "MemberType": {
+        "type": "string",
+        "enum": [
+          "Single Member",
+          "Joint Member",
+          "Institutional Member"
+        ]
+      },
+      "Relationship": {
+        "type": "string",
+        "enum": [
+          "Guardian",
+          "Parent",
+          "Sibling",
+          "Child",
+          "Relative",
+          "Spouse",
+          "Other",
+          "Group Member"
+        ]
+      },
+      "Occupation": {
+        "type": "string",
+        "description": "Must match a listed occupation ID. Listed - `Turnquest_20061130` = TUTOR.",
+        "enum": [
+          "Turnquest_20061130"
+        ]
+      },
+      "Product": {
+        "type": "string",
+        "description": "Must match a listed product ID. Listed - `001` = Balanced Fund.",
+        "enum": [
+          "001"
+        ]
+      },
+      "Channel": {
+        "type": "string",
+        "description": "Must match a listed channel ID. Listed - `CICAM_2` = CIC DIRECT.",
+        "enum": [
+          "CICAM_2"
+        ]
+      },
+      "CountryCode": {
+        "type": "string",
+        "description": "ISO 3166-1 alpha-2 code",
+        "pattern": "^[A-Z]{2}$",
+        "example": "SS"
+      },
+      "IdNo": {
+        "type": "string",
+        "minLength": 6,
+        "maxLength": 8
+      },
+      "DateTime": {
+        "type": "string",
+        "format": "date-time",
+        "description": "ISO 8601 format: YYYY-MM-DDTHH:mm:ss.sssZ",
+        "example": "2025-06-03T21:00:00.000Z"
+      },
+      "Beneficiary": {
+        "type": "object",
+        "required": [
+          "f_name",
+          "l_name",
+          "entity_type",
+          "dob",
+          "id_no",
+          "country_of_residence",
+          "nationality",
+          "relationship"
+        ],
+        "properties": {
+          "f_name": {
+            "type": "string"
+          },
+          "l_name": {
+            "type": "string"
+          },
+          "entity_type": {
+            "$ref": "#/components/schemas/EntityType"
+          },
+          "dob": {
+            "$ref": "#/components/schemas/DateTime"
+          },
+          "id_no": {
+            "$ref": "#/components/schemas/IdNo"
+          },
+          "country_of_residence": {
+            "$ref": "#/components/schemas/CountryCode"
+          },
+          "nationality": {
+            "$ref": "#/components/schemas/CountryCode"
+          },
+          "relationship": {
+            "$ref": "#/components/schemas/Relationship"
+          }
+        }
+      },
+      "RegisterRequest": {
+        "type": "object",
+        "required": [
+          "f_name",
+          "l_name",
+          "dob",
+          "id_no",
+          "occupation",
+          "product",
+          "channel",
+          "nationality",
+          "country_of_residence",
+          "entity_type",
+          "member_type"
+        ],
+        "properties": {
+          "f_name": {
+            "type": "string"
+          },
+          "l_name": {
+            "type": "string"
+          },
+          "dob": {
+            "$ref": "#/components/schemas/DateTime"
+          },
+          "id_no": {
+            "$ref": "#/components/schemas/IdNo"
+          },
+          "occupation": {
+            "$ref": "#/components/schemas/Occupation"
+          },
+          "product": {
+            "$ref": "#/components/schemas/Product"
+          },
+          "channel": {
+            "$ref": "#/components/schemas/Channel"
+          },
+          "nationality": {
+            "$ref": "#/components/schemas/CountryCode"
+          },
+          "country_of_residence": {
+            "$ref": "#/components/schemas/CountryCode"
+          },
+          "entity_type": {
+            "$ref": "#/components/schemas/EntityType"
+          },
+          "member_type": {
+            "$ref": "#/components/schemas/MemberType"
+          },
+          "beneficiaries": {
+            "type": "array",
+            "description": "Optional. If present, all nested fields are required.",
+            "items": {
+              "$ref": "#/components/schemas/Beneficiary"
+            }
+          }
+        }
+      },
+      "RegisterResponse": {
+        "type": "object",
+        "required": [
+          "timeStamp",
+          "statusCode",
+          "httpStatus",
+          "message",
+          "data"
+        ],
+        "properties": {
+          "timeStamp": {
+            "type": "string",
+            "description": "Format DD/MM/YYYY, HH:mm:ss",
+            "example": "28/07/2025, 09:26:24"
+          },
+          "statusCode": {
+            "type": "integer",
+            "example": 200
+          },
+          "httpStatus": {
+            "type": "string",
+            "enum": [
+              "OK",
+              "ON HOLD"
+            ]
+          },
+          "message": {
+            "type": "string",
+            "example": "Client is CLEAN"
+          },
+          "data": {
+            "type": "integer",
+            "description": "Registered client reference",
+            "example": 18008
+          }
+        }
+      },
+      "ValidationError": {
+        "type": "object",
+        "required": [
+          "timeStamp",
+          "statusCode",
+          "httpStatus",
+          "message"
+        ],
+        "properties": {
+          "timeStamp": {
+            "type": "string",
+            "example": "28/07/2025, 09:11:03"
+          },
+          "statusCode": {
+            "type": "integer",
+            "example": 400
+          },
+          "httpStatus": {
+            "type": "string",
+            "example": "BAD_REQUEST"
+          },
+          "message": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      }
+    }
+  }
+}
