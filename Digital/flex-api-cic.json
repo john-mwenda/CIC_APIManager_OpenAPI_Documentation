@@ -1,0 +1,181 @@
+openapi: 3.0.3
+info:
+  title: CIC-FLEX IMS APIs
+  version: "1.0"
+  description: |-
+    ## CIC BATCH PAYMENT API INTEGRATION GUIDE
+
+    This document outlines the technical specifications for integrating with the CIC Partner Integration 
+    Service. It covers authentication, batch payment submission, and fund security codes. 
+    <br><br><br><br><br><br>
+    # 1. AUTHENTICATION SERVICE
+    All API calls require HMAC-SHA256 authentication. Every request must include three headers: 
+
+    | Header | Description |
+    |---|---|
+    | X-API-Key | Unique API Key provided by CIC |
+    | X-Timestamp | ISO 8601 timestamp with offset (e.g. 2026-05-04T13:45:00+03:00)  |
+    | X-Signature | HMAC-SHA256 of (timestamp + requestBody), hex-encoded  |
+
+    #### 1.1 Signature Generation
+    ```bash
+    signaturePayload = X-Timestamp + rawRequestBody 
+    signature = HMAC-SHA256(signaturePayload, secretKey) 
+    // hex-encode the result (lowercase) 
+    ```
+
+    ##### <span style="color: red;">NB: Timestamps must be within 5 minutes of server time. API Key and Secret Key will be shared separately.</span>
+
+servers:
+  - url: http://192.168.124.178:8081
+    description: UAT Environment
+  - url: NotAvailableYet (Production Environment)
+    description: Production Environment (Not yet available)
+tags:
+  - name: 2. BATCH PAYMENT
+  - name: 3. FUND SECURITY CODES
+    description: |-
+      The following security codes identify CIC investment funds. 
+
+      | Code | Fund Name | Currency | Risk | Processing |
+      |---|---|---|---|---|
+      | 001 | CIC Balanced Fund | KES | Moderate | Pending Approval |
+      | 002 | CIC Money Market Fund | KES | Low | Auto-Confirmed |
+      | 003 | CIC Equity Fund | KES | High | Pending Approval |
+      | 005 | CIC Wealth Fund | KES | Low-Med | Pending Approval |
+      | 006 | CIC Dollar Fund | USD | Low | Auto-Confirmed |
+      | 007 | CIC Fixed Income Fund | KES | Low | Auto-Confirmed |
+      | 008 | CIC Global Balanced Special | USD | Moderate | Pending Approval |
+  - name: 4. STANDARD API RESPONSES 
+    description: |-
+      All successful batch submissions return a status code of "00". 
+
+      ```javascript
+      { 
+        "data": { 
+          "status": "SUCCESS", 
+          "statusCode": "00", 
+          "message": "3 accepted, 0 failed", 
+          "batchNumber": "VCB-BATCH-20260504-001", 
+          "results": [ 
+            { "securityCode": "002", "status": "PROCESSED", "message": "Purchase processed" }, 
+            { "securityCode": "003", "status": "PENDING_APPROVAL", "message": "Submitted for 
+      approval" }, 
+            { "securityCode": "007", "status": "PROCESSED", "message": "Purchase processed" } 
+          ] 
+        }, 
+        "success": true, 
+        "status_code": 200, 
+        "status": "00" 
+      }
+      ```
+
+      | HTTP Code | Status | Description |
+      |---|---|---|
+      | 200 | SUCCESS | All items processed |
+      | 200 | PARTIAL | Some items failed |
+      | 200 | REJECTED | Duplicate batch number |
+      | 401 | Unauthorized | Invalid API key, signature, or expired timestamp |
+      | 403 | Forbidden | Partner suspended or IP not whitelisted |
+      | 429 | Too Many Requests | Rate limit exceeded |
+  - name: 5.ENVIRONMENT
+    description: |-
+      | Environment | Base URL |
+      |---|---|
+      | UAT | http://192.168.124.178:8081 |
+      | Production | To be confirmed |
+
+      #### <span style="color: red;">NB: API Key and Secret Key will be shared separately via secure channel. </span>
+
+security:
+  - basicAuth: []
+paths:
+  /api/v1/one-cic/partner/flex/batch/payment :
+    post:
+      tags: [2. BATCH PAYMENT]
+      operationId: batchPayment
+      summary: 2.1 Submit Batch Payment
+      description: "Submits a batch of fund purchase allocations across CIC investment funds. "
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [batchNumber, items]
+              properties:
+                batchNumber:
+                  type: string
+                  description: Unique VCB Batch Identifier
+                narration:
+                  type: string
+                  description: Comment/Reference notes 
+                items:
+                  type: array
+                  description: Array of fund allocations
+                  items:
+                    type: object
+                    required: [securityCode, amount]
+                    properties:
+                      securityCode:
+                        type: string
+                        description: Fund Security Code (see Section 3) 
+                      amount:
+                        type: number
+                        description: Allocation Amount (must be > 0)
+      responses:
+        "200":
+          description: Batch payment submitted successfully
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      status:
+                        type: string
+                      statusCode:
+                        type: string
+                      message:
+                        type: string
+                      batchNumber:
+                        type: string
+                      results:
+                        type: array
+                        items:
+                          type: object
+                          properties:
+                            securityCode:
+                              type: string
+                            status:
+                              type: string
+                            message:
+                              type: string
+                  success:
+                    type: boolean
+                  status_code:
+                    type: integer
+                  status:
+                    type: string
+              example:
+                data:
+                  status: "SUCCESS"
+                  statusCode: "00"
+                  message: "3 accepted, 0 failed"
+                  batchNumber: "VCB-BATCH-20260504-001"
+                  results:
+                    - securityCode: "002"
+                      status: "PROCESSED"
+                      message: "Purchased processed"
+                    - securityCode: "003"
+                      status: "PENDING_APPROVAL"
+                      message: "Submitted For Approval"
+                    - securityCode: "007"
+                      status: "PROCESSED"
+                      message: "Purchased processed"
+                success: true
+                status_code: 200
+                status: "00"
